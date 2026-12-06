@@ -1,0 +1,227 @@
+=== PSEUDOCODICE N-QUEENS
+
+===== FUNZIONI COMUNI
+
+function inizializza(N: int): array
+  /* Inizializza un array con gli stati.
+   * L'array è monodimensionale ed ogni elemento è un intero.
+   * Esso rappresenta l'altezza di dove si trova la regina nella i-esima colonna.
+   * /
+  S <- array di dimensione N
+  for c <- 0 to N - 1 do
+    S[c] <- intero casuale (0 <= intero < N)
+  
+  return S
+
+
+function conflitti(S: array di int, N: int): int
+  /* Ritorna il numero di regine in conflitto */
+  num_conflitti <- 0
+  for c1 <- 0 to N - 2 do
+    for c2 <- c1 + 1 to N - 1 do
+      if S[c1] == S[c2]                 /* Se sono sulla stessa riga */ 
+      or |S[c1] - S[c2]| == (c2 - c1)   /* Oppure sulla stessa diagonale */
+      then
+        num_conflitti++
+
+  return num_conflitti
+
+
+function crea_nodo(S: array di int, N: int): nodo
+  /* Ritorna un nodo, composto da (stato, h).
+   * h è il numero di conflitti.
+   * /
+  return (stato: S, h: conflitti(S, N))
+
+
+===== STRATEGIE DI SCELTA DEL VICINO
+
+function miglior_vicino(nodo_corrente: nodo, N: int): nodo
+  /* Dato un nodo in input, ritorna il migliore fra tutti i vicini.
+   * Se vi sono più vicini migliori, ne ritorna uno a caso.
+   * È utilizzato da Steepest Descent.
+   * /
+  h_minima <- +infinito
+  nodi_migliori <- lista vuota
+  
+  /* Provo a "muovere" la regina scelta in ogni riga,
+   * verificando quanti conflitti ho se provo ad inserirla     
+   * in quella riga.
+   * /
+   for c <- 0 to N - 1 do
+    riga_corrente <- nodo_corrente.stato[c]
+    for r <- 0 to N - 1 do
+      if r != riga_corrente then
+        S_vicino <- copia di nodo_corrente.stato
+        S_vicino[c] <- r
+        h_vicino <- conflitti(S_vicino, N)
+
+        if h_vicino < h_minima then
+          h_minima <- h_vicino
+          nodi_migliori <- [ (stato: S_vicino, h: h_vicino) ]
+        else if h_vicino == h_minima then
+          aggiungi (stato: S_vicino, h: h_vicino) a nodi_migliori
+
+   return un elemento scelto a caso in nodi_migliori
+
+
+
+function primo_vicino_accettabile(nodo_corrente: nodo, N: int, permetti_laterale: bool): nodo
+  /* Dato un nodo in input, genera le mosse possibili da tale nodo
+   * in ordine casuale e ritorna il primo vicino strettamente migliore.
+   * Se abilitato permetti_laterale, può ritornare anche il primo vicino
+   * se è uguale, non solo migliore.
+   * È utilizzato da First Choice Hill Climbing.
+   * /
+  mosse <- lista vuota
+  for c <- 0 to N - 1 do
+    for r <- 0 to N - 1 do
+      if r != nodo_corrente.stato[c] then
+        aggiungi (c, r) a mosse
+
+  mescola casualmente mosse
+
+  for each (c, r) in mosse do
+    S_vicino <- copia di nodo_corrente.stato
+    S_vicino[c] <- r
+    vicino <- crea_nodo(S_vicino, N)
+
+    if vicino.h < nodo_corrente.h then
+      return vicino
+    else if permetti_laterale and vicino.h == nodo_corrente.h then
+      return vicino
+
+  return NULL
+
+function vicino_casuale(nodo_corrente: nodo, N: int): nodo
+  /* Sceglie e ritorna un nuovo vicino casuale
+   * (colonna casuale c, riga casuale r != stato[c]).
+   * È utilizzato da Simulated Annealing.
+   * /
+  c <- intero casuale (0 <= c < N)
+  riga_corrente <- nodo_corrente.stato[c]
+
+  r <- intero casuale (0 <= r < N)
+  while r == riga_corrente do
+    r <- intero casuale (0 <= r < N)
+
+  S_vicino <- copia di nodo_corrente.stato
+  S_vicino[c] <- r
+  return crea_nodo(S_vicino, N)
+
+
+
+===== STEEPEST DESCENT
+
+function Steepest_Descent(N: int, max_laterali: int): nodo
+  /* Trova la combinazioen corretta utilizzando
+   * steepest descent.
+   * /
+  nodo_corrente <- crea_nodo(inizializza(N), N)
+  mosse_laterali <- 0
+
+  while nodo_corrente.h > 0 do
+    vicino <- miglior_vicino(nodo_corrente, N)
+
+    if vicino.h < nodo_corrente.h then
+      /* mossa strettamente migliorativa */
+      nodo_corrente <- vicino
+      mosse_laterali <- 0
+    else if vicino.h == nodo_corrente.h and mosse_laterali < max_laterali then
+      /* mossa laterale per superare eventuali 'spalle' */
+      nodo_corrente <- vicino
+      mosse_laterali <- mosse_laterali + 1
+    else
+      /* ottimo locale raggiunto (o limite mosse laterali esaurito) */
+      return nodo_corrente
+
+  return nodo_corrente   /* soluzione trovata: nodo_corrente.h == 0 */
+
+
+function Steepest_Descent_con_restart(N: int, max_laterali: int, max_restart: int): stato
+  /* Esegui steepest descent fino a trovare h == 0
+   * oppure max_restart volte. */
+  n_restart <- 0
+
+  while n_restart <= max_restart do
+    ris <- Steepest_Descent(N, max_laterali)
+    if ris.h == 0 then
+      return ris.stato
+    n_restart++
+
+  return NULL /* Non è stata trovata una soluzione */
+
+
+
+===== HILL CLIMBING
+
+function First_Choice_Hill_Climbing(N: int, max_laterali: int): nodo
+  /* Trova una configurazione (ottimo locale o globale)
+   * utilizzando first-choice hill climbing.
+   * /
+  nodo_corrente <- crea_nodo(inizializza(N), N)
+  mosse_laterali <- 0
+
+  while nodo_corrente.h > 0 do
+    vicino <- primo_vicino_accettabile(nodo_corrente, N, mosse_laterali < max_laterali)
+
+    if vicino == NULL then
+      /* nessun vicino migliore (o laterale consentito): ottimo locale */
+      return nodo_corrente
+
+    if vicino.h < nodo_corrente.h then
+      /* mossa strettamente migliorativa */
+      nodo_corrente <- vicino
+      mosse_laterali <- 0
+    else
+      /* mossa laterale (vicino.h == nodo_corrente.h) */
+      nodo_corrente <- vicino
+      mosse_laterali <- mosse_laterali + 1
+
+  return nodo_corrente   /* soluzione trovata: nodo_corrente.h == 0 */
+
+
+function First_Choice_Hill_Climbing_con_restart(N: int, max_laterali: int, max_restart: int): stato
+  /* Esegue First_Choice_Hill_Climbing fino a
+   * trovare h == 0 o al massimo max_restart riavvii.
+   * /
+  n_restart <- 0
+
+  while n_restart <= max_restart do
+    ris <- First_Choice_Hill_Climbing(N, max_laterali)
+    if ris.h == 0 then
+      return ris.stato
+    n_restart++
+
+  return NULL   /* Non è stata trovata una soluzione */
+
+
+===== SIMULATED ANNEALING
+
+function Simulated_Annealing(N: int, velocita_raffredd: array di interi): nodo
+  /* Cerca una soluzione per N-Queens utilizzando Simulated Annealing.
+   * N.B. velocita_raffredd è una corrispondenza tempo -> temperatura.
+   * L'elemento i-esimo rappresenta la temperatura all'i-esima iterazione.
+   * /
+  nodo_corrente <- crea_nodo(inizializza(N), N)
+
+  for t <- 0 to +infinito do
+    if nodo_corrente.h == 0 then
+      return nodo_corrente   /* soluzione ottima trovata */
+
+    T <- velocita_raffredd[t]
+    if T == 0 then
+      return nodo_corrente   /* temperatura esaurita: ritorno lo stato raggiunto */
+
+    vicino <- vicino_casuale(nodo_corrente, N)
+
+    if vicino.h <= nodo_corrente.h then
+      /* esegue sempre mosse migliorative (o laterali) */
+      nodo_corrente <- vicino
+    else
+      /* valuta se eseguire una mossa peggiorativa */
+      delta_E <- |nodo_corrente.h - vicino.h|
+      /* accetta il vicino con probabilità e^(-delta_E / T) */
+      p <- numero reale casuale in [0, 1)
+      if p < e ^ (-delta_E / T) then
+        nodo_corrente <- vicino
